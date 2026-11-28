@@ -1,0 +1,7 @@
+name: oxlify
+version: 1.0.0
+crystal: ">= 1.9.0"
+license: GPL-3.0
+targets:
+  oxlify:
+    main: src/oxlify.cr

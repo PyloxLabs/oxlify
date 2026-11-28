@@ -1,0 +1,34 @@
+{
+  "uuid": "00000000-0000-0000-0000-000000000000",
+  "token": "change-me-to-the-daemon-token",
+  "host": "0.0.0.0",
+  "port": 8080,
+  "data_dir": "/var/lib/oxlify",
+  "log_dir": "/var/log/oxlify",
+  "log_level": "info",
+  "ssl": {
+    "enabled": false,
+    "cert": "/etc/oxlify/cert.pem",
+    "key": "/etc/oxlify/key.pem"
+  },
+  "docker": {
+    "socket": "/var/run/docker.sock",
+    "network": "pylox-servers",
+    "network_mode": "pylox-servers"
+  },
+  "sftp": {
+    "enabled": true,
+    "host": "0.0.0.0",
+    "port": 2022,
+    "helper": "oxlify-sftp"
+  },
+  "limits": {
+    "disk_check_interval": 30,
+    "stats_sample_interval": 2,
+    "disk_usage_ttl": 30,
+    "stop_timeout": 30,
+    "startup_timeout": 300,
+    "console_buffer": 4096,
+    "console_throttle_ms": 50
+  }
+}
