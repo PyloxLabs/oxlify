@@ -1,39 +1,22 @@
 #!/usr/bin/env bash
-# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-# oxlify installer / manager  (Crystal game server daemon for pyloxdactyl)
-#
-# Interactive menu:
-#   sudo bash <(curl -fsSL https://raw.githubusercontent.com/PyloxLabs/oxlify/main/scripts/install.sh)
-#
-# Direct actions:
-#   sudo bash scripts/install.sh --install
-#   sudo bash scripts/install.sh --update
-#   sudo bash scripts/install.sh --uninstall
-#
-# The panel (pyloxdactyl) is installed separately from its own repository.
-#
-# Animations are enabled automatically on UTF-8 terminals. Disable them with
-# PYLOX_NO_ANIM=1 (or NO_COLOR=1).
-# ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 set -Eeuo pipefail
 
 INSTALLER_URL="https://raw.githubusercontent.com/PyloxLabs/oxlify/main/scripts/install.sh"
 
 PRIMARY=$'\033[38;5;208m'
-ACCENT=$'\033[38;5;209m'
+ACCENT=$'\033[38;5;202m'
 GREEN=$'\033[38;5;78m'
 RED=$'\033[38;5;196m'
 YELLOW=$'\033[38;5;214m'
-ROSE=$'\033[38;5;211m'
+ROSE=$'\033[38;5;209m'
 WHITE=$'\033[38;5;231m'
 GREY=$'\033[38;5;245m'
 BOLD=$'\033[1m'
 DIM=$'\033[2m'
 NC=$'\033[0m'
 
-# Coral -> red gradient (256-colour palette indexes)
-GRADIENT=(88 124 160 196 197 203 209 203 197 196 160)
+GRADIENT=(52 88 124 130 136 166 172 178 202 208 214 220)
 
 log() {
   if [[ "${1:-}" == "-e" ]]; then
@@ -186,7 +169,6 @@ CONFIG_FILE="$CONFIG_DIR/config.json"
 METADATA_FILE="$CONFIG_DIR/.oxlify-install"
 CLI_PATH="$BINDIR/oxlifyctl"
 
-# Directories we create, overwrite or delete must never be a system path.
 assert_safe_dir() {
   local label="$1" dir="$2" trimmed
   [[ "$dir" =~ ^/[A-Za-z0-9_./-]+$ ]] || die "$label must be an absolute path (letters, numbers, . _ - /): $dir"
@@ -291,9 +273,6 @@ start_service() {
   fi
 }
 
-# ── UI: terminal detection ───────────────────────────────────────────────────
-# Animations need a real terminal and a UTF-8 locale (the banner is sliced
-# character by character). Otherwise everything falls back to static output.
 setup_ui() {
   UI_ANIM=0
   if [[ -t 1 && -z "${NO_COLOR:-}" && "${TERM:-dumb}" != "dumb" \
@@ -357,7 +336,6 @@ gradient_rule() {
   printf '%s%s\n' "$out" "$NC"
 }
 
-# ── UI: banner (gradient + shimmer) ──────────────────────────────────────────
 BIG_W=45
 COMPACT_W=17
 BIG_BANNER=(
@@ -381,8 +359,6 @@ INFO_ROW=0
 END_ROW=0
 MENU_TOP=0
 
-# Picks the big or compact banner for the current terminal width and
-# precomputes the per-column gradient colours and the screen layout rows.
 init_banner() {
   local cols w n c rule
   cols="$(term_cols)"
@@ -409,9 +385,6 @@ init_banner() {
   MENU_TOP=$END_ROW
 }
 
-# draw_banner_frame SHINE [REVEAL]
-#   SHINE  column of the diagonal highlight (use -100 for "no highlight")
-#   REVEAL only columns <= REVEAL are drawn (used by the intro wipe)
 draw_banner_frame() {
   local shine="$1" reveal="${2:-9999}"
   local nrows=${#BANNER_ROWS[@]}
@@ -435,9 +408,9 @@ draw_banner_frame() {
         color=231
         attr=";1"
       elif (( d <= 3 )); then
-        color=224
+        color=216
       elif (( d <= 5 )); then
-        color=217
+        color=215
       else
         color="${BASE_COLOR[c]}"
         case "$ch" in
@@ -483,7 +456,6 @@ banner() {
   if [[ $UI_ANIM -eq 1 ]]; then
     hide_cursor
     if [[ $first -eq 1 ]]; then
-      # Intro: a bright edge wipes the logo in from the left
       for (( c = -2; c <= BANNER_W + 4; c += 3 )); do
         draw_banner_frame "$c" "$c"
         sleep 0.012
@@ -507,7 +479,6 @@ banner() {
   fi
 }
 
-# ── UI: steps, spinner, prompts ──────────────────────────────────────────────
 step() {
   local text="$1" n m title bar="" i filled gn=${#GRADIENT[@]} width=20
   if [[ "$text" =~ ^([0-9]+)/([0-9]+)[[:space:]]+(.*)$ ]]; then
@@ -589,7 +560,6 @@ ask_yes_no() {
   fi
 }
 
-# ── Generic helpers ─────────────────────────────────────────────────────────
 ensure_base_packages() {
   pkg_update_once
   case "$PKG_MANAGER" in
@@ -677,7 +647,6 @@ ensure_docker() {
     ok "Docker found: $(docker --version)"
   fi
 
-  # The daemon talks to Docker through the socket, so make sure Docker is up.
   if ! "${dc[@]}" info >/dev/null 2>&1; then
     start_service docker 2>/dev/null || true
     sleep 2
@@ -779,7 +748,6 @@ generate_uuid() {
   printf '%s-%s-%s-%s-%s\n' "${h:0:8}" "${h:8:4}" "${h:12:4}" "${h:16:4}" "${h:20:12}"
 }
 
-# Value lookup for a dotted key in config.json (python3 with a grep fallback).
 config_value() {
   local key="$1" v=""
   if command -v python3 >/dev/null 2>&1 && [[ -f "$CONFIG_FILE" ]]; then
@@ -877,8 +845,6 @@ EOF
   ok "Configuration written to $CONFIG_FILE"
 }
 
-# Adds keys that exist in the shipped example config but not in the user's
-# config yet. Existing values (especially the token) are never overwritten.
 merge_config_defaults() {
   local example="$SRC_DIR/config/config.example.json"
   command -v python3 >/dev/null 2>&1 || return 0
@@ -924,7 +890,6 @@ load_metadata() {
     meta="$INSTALL_DIR/.oxlify-install"
   fi
   if [[ -f "$meta" ]]; then
-    # shellcheck disable=SC1090
     source "$meta"
     [[ "$SERVICE_NAME" =~ ^[A-Za-z0-9_.-]+$ ]] || die "Invalid service name in $meta."
     assert_safe_dir "Install directory (metadata)" "$INSTALL_DIR"
@@ -946,8 +911,6 @@ write_metadata() {
     printf 'LOG_DIR=%q\n' "$LOG_DIR"
   } > "$METADATA_FILE"
   chmod 600 "$METADATA_FILE"
-  # Keep a copy in the source directory: it is independent of --config-dir,
-  # so a later `oxlify --update` without flags can still find this install.
   cp -f "$METADATA_FILE" "$INSTALL_DIR/.oxlify-install" 2>/dev/null || true
 }
 
@@ -987,12 +950,10 @@ EOF
   systemctl enable "$SERVICE_NAME" >/dev/null 2>&1
 }
 
-# The `oxlifyctl` control command (start/stop/restart/status/logs/token).
 write_cli() {
   sed -e "s|__SERVICE__|${SERVICE_NAME}|g" \
       -e "s|__CONFIG__|${CONFIG_FILE}|g" > "$CLI_PATH" <<'CLI_EOF'
 #!/usr/bin/env bash
-# oxlify daemon control CLI (generated by the installer)
 SERVICE="__SERVICE__"
 CONFIG="__CONFIG__"
 PRIMARY=$'\033[38;5;208m'
@@ -1119,7 +1080,6 @@ daemon_port() {
   printf '%s' "${port:-$DAEMON_PORT}"
 }
 
-# GET /health is unauthenticated and answers as soon as the HTTP server is up.
 health_check() {
   local port="$1"
   local healthy=0
@@ -1186,7 +1146,6 @@ final_summary() {
   gradient_rule 72
 }
 
-# ── 1. Install ───────────────────────────────────────────────────────────────
 copy_source() {
   tar --exclude='./bin' \
       --exclude='./.git' \
@@ -1257,9 +1216,6 @@ do_install() {
   final_summary "oxlify ready" 1
 }
 
-# ── 2. Update ────────────────────────────────────────────────────────────────
-# LAST_BACKUP_DIR must be set by the caller: this runs inside the spinner's
-# background subshell, so assignments made here would not reach the caller.
 backup_for_update() {
   mkdir -p "$LAST_BACKUP_DIR" || return 1
   chmod 700 "$BACKUP_ROOT" "$LAST_BACKUP_DIR" || return 1
@@ -1270,8 +1226,6 @@ backup_for_update() {
       cp -a "$CONFIG_DIR/$f" "$LAST_BACKUP_DIR/$f" || return 1
     fi
   done
-  # SFTP identity: losing the host key makes every SFTP client warn about a
-  # changed server, and users.db holds the panel-issued SFTP credentials.
   for f in sftp/ssh_host_key sftp/users.db; do
     if [[ -f "$DATA_DIR/$f" ]]; then
       cp -a "$DATA_DIR/$f" "$LAST_BACKUP_DIR/$(basename "$f")" || return 1
@@ -1341,7 +1295,6 @@ do_update() {
   final_summary "oxlify updated to ${remote_version}" 0
 }
 
-# ── 3. Uninstall ─────────────────────────────────────────────────────────────
 do_uninstall() {
   banner
   type_line "$PRIMARY" "Uninstalling oxlify"
@@ -1407,9 +1360,8 @@ do_uninstall() {
   log -e "${DIM}${GREY}The Docker network ${DOCKER_NETWORK} and Docker itself were left in place.${NC}"
 }
 
-# ── Menu ─────────────────────────────────────────────────────────────────────
 MENU_KEYS=(1 2 3 4)
-MENU_LABELS=("Install oxlify" "Update oxlify" "Uninstall oxlify" "Exit")
+MENU_LABELS=("Install Oxlify" "Update oxlify" "Uninstall oxlify" "Exit")
 MENU_DESCS=(
   "Fresh install of the Crystal daemon"
   "Pull the latest version from GitHub"
@@ -1418,7 +1370,6 @@ MENU_DESCS=(
 )
 MENU_INNER=66
 
-# Draws the boxed menu with the selected row highlighted.
 draw_menu() {
   local sel="$1"
   local n=${#MENU_LABELS[@]} i row hline out="" line ptr kc lc dc
@@ -1455,12 +1406,10 @@ draw_hint() {
     "↑/↓ navigate   enter select   1-4 jump   q quit" "$NC"
 }
 
-# Animated menu: arrow keys / number keys, plus a light sweep across the logo
-# every few seconds while it waits for input.
 main_menu_anim() {
   local sel=0 n=${#MENU_LABELS[@]} key seq rc act i
   local idle sweeping shine sweep_end t
-  local idle_ticks=14   # 14 * 0.25s ≈ 3.5s between sweeps
+  local idle_ticks=14
 
   while true; do
     banner
@@ -1504,7 +1453,7 @@ main_menu_anim() {
       else
         rc=$?
         if (( rc <= 128 )); then
-          act=4   # stdin closed
+          act=4
         elif (( sweeping )); then
           draw_banner_frame "$shine"
           shine=$(( shine + 5 ))
@@ -1535,14 +1484,13 @@ main_menu_anim() {
   done
 }
 
-# Plain numbered menu (no animation): used when the terminal can't animate.
 main_menu_plain() {
   local choice=""
   while true; do
     banner
     printf '%b  %s%b\n' "$ACCENT" "Main menu" "$NC"
     printf '\n'
-    printf '  %b[1]%b %bInstall oxlify%b\n' "$PRIMARY" "$NC" "$ACCENT" "$NC"
+    printf '  %b[1]%b %bInstall Oxlify%b\n' "$PRIMARY" "$NC" "$ACCENT" "$NC"
     printf '  %b[2]%b %bUpdate oxlify%b\n' "$PRIMARY" "$NC" "$ACCENT" "$NC"
     printf '  %b[3]%b %bUninstall oxlify%b\n' "$PRIMARY" "$NC" "$ACCENT" "$NC"
     printf '  %b[4]%b %bExit%b\n' "$PRIMARY" "$NC" "$ACCENT" "$NC"
