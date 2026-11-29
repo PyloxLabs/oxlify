@@ -1,4 +1,5 @@
 CRYSTAL ?= crystal
+THREADS ?=
 PREFIX ?= /usr/local
 BINDIR ?= $(PREFIX)/bin
 CONFDIR ?= /etc/oxlify
@@ -16,7 +17,7 @@ build:
 
 release:
 	@mkdir -p bin
-	$(CRYSTAL) build src/oxlify.cr -o bin/oxlify --release
+	$(CRYSTAL) build src/oxlify.cr -o bin/oxlify --release $(if $(THREADS),--threads=$(THREADS))
 
 test:
 	$(CRYSTAL) spec

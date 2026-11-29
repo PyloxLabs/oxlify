@@ -64,6 +64,9 @@ Install options:
   --service NAME        systemd service name (default: oxlify)
   --no-docker           Skip Docker installation/network setup
   --no-sftp             Do not build/enable the libssh SFTP helper
+  --lowmem              Optimized install for low-memory VPS (~1 GiB RAM): adds a
+                        2 GiB swap file and limits the Crystal compiler to 2 threads
+                        during the release build
   --force               Allow installing into a non-empty source directory;
                         with --update, re-apply even if the version did not increase
   -y, --yes             Do not ask confirmation prompts
@@ -99,6 +102,7 @@ SFTP_ENABLED="true"
 FORCE=0
 NO_DOCKER=0
 NO_SFTP=0
+LOWMEM=0
 ACTION=""
 HAD_ARGS=$(( $# > 0 ? 1 : 0 ))
 ASSUME_YES=0
@@ -157,6 +161,7 @@ while [[ $# -gt 0 ]]; do
     --service=*)        SERVICE_NAME="${1#*=}" ;;
     --no-docker)        NO_DOCKER=1 ;;
     --no-sftp)          NO_SFTP=1 ;;
+    --lowmem)           LOWMEM=1 ;;
     --force)            FORCE=1 ;;
     -y|--yes)           ASSUME_YES=1 ;;
     -h|--help)          usage; exit 0 ;;
@@ -205,6 +210,10 @@ validate_settings() {
 command -v systemctl >/dev/null 2>&1 || warn "systemd was not found; oxlify requires systemd (the unit will still be written)."
 
 validate_settings
+
+if [[ "$LOWMEM" -eq 1 && -z "$ACTION" ]]; then
+  ACTION="install"
+fi
 
 if [[ "$HAD_ARGS" -eq 1 && -n "$ACTION" ]]; then
   ASSUME_YES=1
@@ -1044,8 +1053,33 @@ CLI_EOF
   chmod 755 "$CLI_PATH"
 }
 
+ensure_lowmem_swap() {
+  if swapon --show 2>/dev/null | grep -q '/var/swapfile'; then
+    return 0
+  fi
+  ok "Low-memory mode: creating 2G swap file for the compiler"
+  dd if=/dev/zero of=/var/swapfile bs=1M count=2048 status=none >/dev/null 2>&1 \
+    || die "Failed to create swap file for low-memory build."
+  chmod 600 /var/swapfile
+  mkswap /var/swapfile >/dev/null 2>&1 || true
+  if ! swapon /var/swapfile 2>/dev/null; then
+    warn "Could not enable swap automatically; the low-memory build may exhaust RAM."
+  fi
+  grep -qF '/var/swapfile' /etc/fstab 2>/dev/null || echo '/var/swapfile none swap sw 0 0' >> /etc/fstab
+}
+
 build_and_install() {
-  make -C "$SRC_DIR" release
+  if [[ $LOWMEM -eq 1 ]]; then
+    ensure_lowmem_swap
+    if crystal build --help 2>/dev/null | grep -q -- '--threads'; then
+      make -C "$SRC_DIR" release THREADS=2 || die "Build failed"
+    else
+      warn "Crystal does not support --threads; using the default release build (swap still enabled)."
+      make -C "$SRC_DIR" release || die "Build failed"
+    fi
+  else
+    make -C "$SRC_DIR" release
+  fi
   if [[ $NO_SFTP -eq 0 ]] && command -v cc >/dev/null 2>&1; then
     make -C "$SRC_DIR" sftp || warn "Could not build oxlify-sftp (install libssh-dev); SFTP will be disabled."
   elif [[ $NO_SFTP -eq 0 ]]; then
